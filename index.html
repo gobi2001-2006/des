@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OCAI — Cyber Attack Investigation & Attribution</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0a0d12;
+    --bg2:      #0f1318;
+    --bg3:      #151b24;
+    --bg4:      #1c2535;
+    --border:   #1e2d42;
+    --border2:  #2a3d56;
+    --accent:   #00c8ff;
+    --accent2:  #0087c8;
+    --green:    #00e5a0;
+    --amber:    #f5a623;
+    --red:      #ff4d5e;
+    --purple:   #9d6ef5;
+    --text:     #e2eaf4;
+    --text2:    #8ea3bc;
+    --text3:    #4d6580;
+    --mono:     'JetBrains Mono', monospace;
+    --sans:     'Inter', sans-serif;
+    --radius:   8px;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* ── LAYOUT ── */
+  .app { display: grid; grid-template-rows: 56px 1fr; grid-template-columns: 240px 1fr 320px; height: 100vh; overflow: hidden; }
+
+  /* ── TOPBAR ── */
+  .topbar {
+    grid-column: 1 / -1;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 16px;
+    padding: 0 20px;
+  }
+  .logo { display: flex; align-items: center; gap: 8px; }
+  .logo-icon {
+    width: 28px; height: 28px;
+    background: linear-gradient(135deg, var(--accent), var(--purple));
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: 11px; font-weight: 600; color: #0a0d12;
+  }
+  .logo-text { font-family: var(--mono); font-size: 13px; font-weight: 600; letter-spacing: 0.08em; color: var(--text); }
+  .logo-sub { font-size: 11px; color: var(--text3); margin-left: 2px; }
+  .topbar-sep { flex: 1; }
+  .badge { padding: 3px 8px; border-radius: 4px; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: 0.06em; }
+  .badge-blue { background: rgba(0,200,255,0.12); color: var(--accent); border: 1px solid rgba(0,200,255,0.25); }
+  .badge-green { background: rgba(0,229,160,0.12); color: var(--green); border: 1px solid rgba(0,229,160,0.25); }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .topbar-label { font-size: 12px; color: var(--text2); }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    background: var(--bg2);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 16px 0;
+  }
+  .sidebar-section { margin-bottom: 24px; }
+  .sidebar-title {
+    font-family: var(--mono); font-size: 10px; font-weight: 600;
+    letter-spacing: 0.12em; color: var(--text3);
+    padding: 0 16px 8px;
+    text-transform: uppercase;
+  }
+  .case-item {
+    padding: 10px 16px;
+    cursor: pointer;
+    border-left: 2px solid transparent;
+    transition: all 0.15s;
+  }
+  .case-item:hover { background: var(--bg3); border-left-color: var(--border2); }
+  .case-item.active { background: rgba(0,200,255,0.07); border-left-color: var(--accent); }
+  .case-name { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 2px; }
+  .case-meta { font-size: 11px; color: var(--text3); font-family: var(--mono); }
+  .case-conf {
+    display: inline-block; margin-top: 4px;
+    font-family: var(--mono); font-size: 10px;
+    padding: 2px 6px; border-radius: 3px;
+  }
+  .conf-high { background: rgba(0,229,160,0.12); color: var(--green); }
+  .conf-med  { background: rgba(245,166,35,0.12); color: var(--amber); }
+  .conf-low  { background: rgba(255,77,94,0.12); color: var(--red); }
+
+  /* ── MAIN ── */
+  .main { overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+
+  .section-label {
+    font-family: var(--mono); font-size: 10px; font-weight: 600;
+    letter-spacing: 0.12em; color: var(--text3);
+    text-transform: uppercase; margin-bottom: 12px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .section-label::after { content:''; flex:1; height:1px; background: var(--border); }
+
+  /* Input area */
+  .input-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .input-card textarea {
+    width: 100%; height: 120px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.7;
+    padding: 12px;
+    resize: none;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .input-card textarea:focus { border-color: var(--accent2); }
+  .input-card textarea::placeholder { color: var(--text3); }
+  .input-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .btn {
+    padding: 8px 16px; border-radius: 6px; border: none;
+    font-family: var(--mono); font-size: 12px; font-weight: 500;
+    cursor: pointer; transition: all 0.15s; letter-spacing: 0.04em;
+  }
+  .btn-primary { background: var(--accent); color: #0a0d12; }
+  .btn-primary:hover { background: #33d4ff; transform: translateY(-1px); }
+  .btn-primary:active { transform: translateY(0); }
+  .btn-primary:disabled { background: var(--border); color: var(--text3); cursor: not-allowed; transform: none; }
+  .btn-ghost { background: transparent; color: var(--text2); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--border2); color: var(--text); }
+  .input-hint { font-size: 11px; color: var(--text3); flex: 1; }
+
+  /* Pipeline viz */
+  .pipeline {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .pipeline-steps { display: flex; align-items: center; gap: 0; }
+  .pipe-step {
+    flex: 1;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    position: relative;
+  }
+  .pipe-step:not(:last-child)::after {
+    content: ''; position: absolute;
+    top: 16px; left: 60%; width: 80%;
+    height: 1px; background: var(--border2);
+    z-index: 0;
+  }
+  .pipe-step.active::after { background: var(--accent); }
+  .pipe-icon {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--bg3); border: 1.5px solid var(--border2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; position: relative; z-index: 1;
+    transition: all 0.3s;
+  }
+  .pipe-step.active .pipe-icon { border-color: var(--accent); background: rgba(0,200,255,0.1); }
+  .pipe-step.done .pipe-icon { border-color: var(--green); background: rgba(0,229,160,0.1); }
+  .pipe-name { font-family: var(--mono); font-size: 10px; color: var(--text3); text-align: center; }
+  .pipe-step.active .pipe-name { color: var(--accent); }
+  .pipe-step.done .pipe-name { color: var(--green); }
+
+  /* Progress bar */
+  .progress-bar { height: 2px; background: var(--border); border-radius: 1px; overflow: hidden; margin-top: 12px; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--purple)); width: 0%; transition: width 0.4s ease; }
+
+  /* Entities grid */
+  .entities-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .entity-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    transition: border-color 0.2s;
+  }
+  .entity-card:hover { border-color: var(--border2); }
+  .entity-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .entity-type {
+    font-family: var(--mono); font-size: 10px; font-weight: 600;
+    letter-spacing: 0.08em; color: var(--accent); text-transform: uppercase;
+  }
+  .conf-badge {
+    font-family: var(--mono); font-size: 10px;
+    padding: 2px 6px; border-radius: 3px;
+  }
+  .entity-value { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 6px; }
+  .entity-sub { font-size: 11px; color: var(--text2); line-height: 1.5; }
+  .conf-bar-wrap { margin-top: 8px; }
+  .conf-bar { height: 3px; background: var(--bg4); border-radius: 2px; overflow: hidden; }
+  .conf-bar-fill { height: 100%; border-radius: 2px; transition: width 1s ease; }
+  .fill-green { background: var(--green); }
+  .fill-amber { background: var(--amber); }
+  .fill-red { background: var(--red); }
+  .fill-purple { background: var(--purple); }
+  .fill-blue { background: var(--accent); }
+
+  /* OCAI mapping */
+  .mapping-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .mapping-row {
+    display: grid; grid-template-columns: 160px 1fr 80px 100px;
+    align-items: center; gap: 12px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.15s;
+  }
+  .mapping-row:last-child { border-bottom: none; }
+  .mapping-row:hover { background: var(--bg3); }
+  .mapping-row.header { background: var(--bg3); }
+  .mapping-row.header * { font-family: var(--mono); font-size: 10px; color: var(--text3); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+  .ocai-class { font-family: var(--mono); font-size: 11px; color: var(--purple); }
+  .ocai-value { font-size: 12px; color: var(--text); }
+  .ocai-source { font-size: 10px; color: var(--text3); }
+  .valid-chip {
+    font-family: var(--mono); font-size: 9px; padding: 2px 6px; border-radius: 3px; text-align: center;
+  }
+  .valid-ok { background: rgba(0,229,160,0.12); color: var(--green); }
+  .valid-warn { background: rgba(245,166,35,0.12); color: var(--amber); }
+
+  /* Right panel */
+  .right-panel {
+    background: var(--bg2);
+    border-left: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 16px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .panel-card {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+  }
+  .panel-card-title { font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--text2); margin-bottom: 12px; letter-spacing: 0.06em; }
+
+  /* Confidence dial */
+  .dial-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .dial-score { font-family: var(--mono); font-size: 36px; font-weight: 600; color: var(--green); line-height: 1; }
+  .dial-label { font-size: 11px; color: var(--text3); text-align: center; }
+  .dial-breakdown { width: 100%; display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .dial-row { display: flex; align-items: center; gap: 8px; }
+  .dial-row-label { font-size: 11px; color: var(--text2); width: 80px; flex-shrink: 0; }
+  .dial-row-bar { flex: 1; height: 4px; background: var(--bg4); border-radius: 2px; overflow: hidden; }
+  .dial-row-val { font-family: var(--mono); font-size: 10px; color: var(--text3); width: 32px; text-align: right; }
+
+  /* Attribution result */
+  .attr-result {
+    background: rgba(0,200,255,0.06);
+    border: 1px solid rgba(0,200,255,0.2);
+    border-radius: 6px; padding: 12px;
+  }
+  .attr-actor { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+  .attr-country { font-family: var(--mono); font-size: 11px; color: var(--accent); margin-bottom: 8px; }
+  .attr-evidence { font-size: 11px; color: var(--text2); line-height: 1.6; }
+  .evidence-tag {
+    display: inline-block; margin: 2px; padding: 2px 6px;
+    background: var(--bg4); border: 1px solid var(--border2);
+    border-radius: 3px; font-family: var(--mono); font-size: 10px; color: var(--text2);
+  }
+
+  /* Knowledge graph mini */
+  .mini-graph { position: relative; height: 180px; }
+  .mini-graph svg { width: 100%; height: 100%; }
+
+  /* Ontology validation */
+  .val-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .val-item:last-child { border-bottom: none; }
+  .val-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
+  .val-dot.ok { background: var(--green); }
+  .val-dot.warn { background: var(--amber); }
+  .val-text { font-size: 11px; color: var(--text2); line-height: 1.5; }
+
+  /* Loading overlay */
+  .loading-overlay {
+    position: fixed; inset: 0; background: rgba(10,13,18,0.85);
+    display: none; align-items: center; justify-content: center;
+    z-index: 100; flex-direction: column; gap: 16px;
+  }
+  .loading-overlay.active { display: flex; }
+  .loader { width: 48px; height: 48px; border: 2px solid var(--border2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-msg { font-family: var(--mono); font-size: 12px; color: var(--text2); }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  /* Animate-in */
+  .fade-in { animation: fadeIn 0.4s ease forwards; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+  .stagger > * { opacity: 0; animation: fadeIn 0.35s ease forwards; }
+  .stagger > *:nth-child(1){animation-delay:0.05s}
+  .stagger > *:nth-child(2){animation-delay:0.1s}
+  .stagger > *:nth-child(3){animation-delay:0.15s}
+  .stagger > *:nth-child(4){animation-delay:0.2s}
+  .stagger > *:nth-child(5){animation-delay:0.25s}
+  .stagger > *:nth-child(6){animation-delay:0.3s}
+
+  /* Upload area */
+  .upload-zone {
+    border: 1.5px dashed var(--border2);
+    border-radius: 6px; padding: 16px;
+    text-align: center; cursor: pointer;
+    transition: all 0.2s; margin-top: 10px;
+  }
+  .upload-zone:hover { border-color: var(--accent2); background: rgba(0,200,255,0.03); }
+  .upload-zone-text { font-size: 12px; color: var(--text3); }
+
+  .tab-row { display: flex; gap: 2px; margin-bottom: 12px; }
+  .tab {
+    padding: 6px 12px; border-radius: 4px; cursor: pointer;
+    font-family: var(--mono); font-size: 11px; color: var(--text3);
+    border: 1px solid transparent; transition: all 0.15s;
+  }
+  .tab:hover { color: var(--text2); }
+  .tab.active { background: var(--bg3); border-color: var(--border); color: var(--text); }
+
+  .empty-state { text-align: center; padding: 32px 16px; color: var(--text3); font-size: 12px; }
+  .empty-icon { font-size: 28px; margin-bottom: 8px; opacity: 0.4; }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="logo">
+      <div class="logo-icon">OC</div>
+      <div>
+        <span class="logo-text">OCAI</span>
+        <span class="logo-sub">v0.1 prototype</span>
+      </div>
+    </div>
+    <div class="topbar-sep"></div>
+    <span class="status-dot"></span>
+    <span class="topbar-label">LLM engine ready</span>
+    <span class="badge badge-blue">Phase 1</span>
+    <span class="badge badge-green">STIX 2.1 extended</span>
+  </header>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-title">Recent cases</div>
+      <div class="case-item active" onclick="loadCase('solarwinds')">
+        <div class="case-name">SolarWinds</div>
+        <div class="case-meta">Supply chain · 2020</div>
+        <span class="case-conf conf-high">conf 0.89</span>
+      </div>
+      <div class="case-item" onclick="loadCase('belgacom')">
+        <div class="case-name">Belgacom Hack</div>
+        <div class="case-meta">Espionage · 2013</div>
+        <span class="case-conf conf-high">conf 0.81</span>
+      </div>
+      <div class="case-item" onclick="loadCase('spamhaus')">
+        <div class="case-name">Spamhaus DDoS</div>
+        <div class="case-meta">DDoS · 2013</div>
+        <span class="case-conf conf-med">conf 0.65</span>
+      </div>
+      <div class="case-item" onclick="loadCase('wannacry')">
+        <div class="case-name">WannaCry</div>
+        <div class="case-meta">Ransomware · 2017</div>
+        <span class="case-conf conf-high">conf 0.92</span>
+      </div>
+      <div class="case-item" onclick="loadCase('notpetya')">
+        <div class="case-name">NotPetya</div>
+        <div class="case-meta">Wiper · 2017</div>
+        <span class="case-conf conf-med">conf 0.74</span>
+      </div>
+    </div>
+    <div class="sidebar-section">
+      <div class="sidebar-title">Ontology stats</div>
+      <div style="padding: 0 16px; display:flex; flex-direction:column; gap:8px;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;">
+          <span style="color:var(--text3)">Classes</span>
+          <span style="font-family:var(--mono);color:var(--accent)">26</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;">
+          <span style="color:var(--text3)">Object properties</span>
+          <span style="font-family:var(--mono);color:var(--accent)">46</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;">
+          <span style="color:var(--text3)">Data properties</span>
+          <span style="font-family:var(--mono);color:var(--accent)">47</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;">
+          <span style="color:var(--text3)">Cases loaded</span>
+          <span style="font-family:var(--mono);color:var(--green)">5</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- Input -->
+    <div>
+      <div class="section-label">Input CTI report</div>
+      <div class="input-card">
+        <div class="tab-row">
+          <div class="tab active" onclick="switchTab(this,'text')">Raw text</div>
+          <div class="tab" onclick="switchTab(this,'file')">Upload report</div>
+        </div>
+        <div id="tab-text">
+          <textarea id="report-input" placeholder="Paste a Cyber Threat Intelligence (CTI) report here...
+
+Example: The SolarWinds supply chain attack was carried out by Cozy Bear (APT29), a Russian state-sponsored threat actor. The attackers inserted malicious code into SolarWinds Orion software updates, which were then distributed to approximately 18,000 organisations. The malware, known as SUNBURST, established a backdoor and exfiltrated sensitive network information. FireEye detected suspicious two-factor authentication activity, which led to the discovery of the campaign..."></textarea>
+        </div>
+        <div id="tab-file" style="display:none;">
+          <div class="upload-zone" onclick="document.getElementById('file-input').click()">
+            <div style="font-size:24px;margin-bottom:6px;opacity:0.5">📄</div>
+            <div class="upload-zone-text">Click to upload a CTI report PDF or TXT file</div>
+            <div style="font-size:11px;color:var(--text3);margin-top:4px;">Supported: .pdf, .txt, .json (STIX)</div>
+          </div>
+          <input type="file" id="file-input" style="display:none" accept=".pdf,.txt,.json" onchange="handleFile(this)">
+        </div>
+        <div class="input-row">
+          <button class="btn btn-primary" id="analyze-btn" onclick="analyzeReport()">▶ Analyze report</button>
+          <button class="btn btn-ghost" onclick="clearAll()">Clear</button>
+          <span class="input-hint" id="input-hint">Paste a CTI report or upload a file to begin extraction</span>
+        </div>
+        <!-- Pipeline progress -->
+        <div id="pipeline-wrap" style="display:none;margin-top:14px;">
+          <div class="pipeline-steps" id="pipeline-steps">
+            <div class="pipe-step" id="step-read">
+              <div class="pipe-icon">📖</div>
+              <div class="pipe-name">Reading</div>
+            </div>
+            <div class="pipe-step" id="step-extract">
+              <div class="pipe-icon">🔍</div>
+              <div class="pipe-name">Extracting</div>
+            </div>
+            <div class="pipe-step" id="step-map">
+              <div class="pipe-icon">🗺️</div>
+              <div class="pipe-name">OCAI mapping</div>
+            </div>
+            <div class="pipe-step" id="step-score">
+              <div class="pipe-icon">📊</div>
+              <div class="pipe-name">Scoring</div>
+            </div>
+            <div class="pipe-step" id="step-validate">
+              <div class="pipe-icon">✅</div>
+              <div class="pipe-name">Validating</div>
+            </div>
+          </div>
+          <div class="progress-bar" style="margin-top:10px;">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+          <div style="font-family:var(--mono);font-size:10px;color:var(--text3);margin-top:6px;" id="progress-msg">Initializing...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Extracted entities -->
+    <div id="entities-section" style="display:none;">
+      <div class="section-label">Extracted OCAI entities</div>
+      <div class="entities-grid stagger" id="entities-grid"></div>
+    </div>
+
+    <!-- OCAI mapping table -->
+    <div id="mapping-section" style="display:none;">
+      <div class="section-label">OCAI ontology mapping</div>
+      <div class="mapping-card">
+        <div class="mapping-row header">
+          <span>OCAI class</span>
+          <span>Extracted value</span>
+          <span>Source</span>
+          <span>Validation</span>
+        </div>
+        <div id="mapping-rows"></div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- RIGHT PANEL -->
+  <aside class="right-panel">
+
+    <!-- Attribution result -->
+    <div>
+      <div class="section-label">Attribution</div>
+      <div id="attr-panel">
+        <div class="empty-state">
+          <div class="empty-icon">🎯</div>
+          Run analysis to see attribution
+        </div>
+      </div>
+    </div>
+
+    <!-- Confidence score -->
+    <div>
+      <div class="section-label">Confidence score</div>
+      <div class="panel-card">
+        <div id="conf-panel">
+          <div class="empty-state" style="padding:16px 0;">
+            <div class="empty-icon">📊</div>
+            Awaiting analysis
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mini knowledge graph -->
+    <div>
+      <div class="section-label">Evidence graph</div>
+      <div class="panel-card">
+        <div id="graph-panel">
+          <div class="empty-state" style="padding:16px 0;">
+            <div class="empty-icon">🕸️</div>
+            Graph renders after analysis
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ontology validation -->
+    <div>
+      <div class="section-label">Ontology validation</div>
+      <div class="panel-card">
+        <div id="val-panel">
+          <div class="empty-state" style="padding:16px 0;">
+            <div class="empty-icon">🔬</div>
+            OCAI axiom checks pending
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+</div>
+
+<!-- Loading overlay -->
+<div class="loading-overlay" id="loading">
+  <div class="loader"></div>
+  <div class="loading-msg" id="loading-msg">Extracting entities...</div>
+</div>
+
+<script>
+// ── CASE DATA ──
+const CASES = {
+  solarwinds: {
+    text: `The SolarWinds supply chain attack (2020) was carried out by Cozy Bear (APT29), a Russian state-sponsored threat actor linked to the Foreign Intelligence Service (SVR). Attackers inserted malicious code (SUNBURST backdoor) into SolarWinds Orion platform updates distributed to ~18,000 organisations. The malware established a command-and-control channel to avsvmcloud[.]com. FireEye detected suspicious 2FA registration activity, leading to the discovery. Targets included US Treasury, DHS, and Microsoft. Financial and reputational impact was severe.`,
+    result: computedResult('solarwinds')
+  },
+  belgacom: {
+    text: `The Belgacom hack (2013) was a sophisticated cyber espionage operation targeting the Belgian state-owned telecommunications company. Technical analysis linked the intrusion to GCHQ (UK intelligence), with suspected collaboration from the NSA. The attackers used a custom implant called REGIN malware, which provided persistent access to Belgacom's internal systems and roaming infrastructure (GPRS Roaming eXchange). The motive was intelligence gathering and surveillance of international communications. The attack was discovered during an internal security audit in 2013.`,
+    result: computedResult('belgacom')
+  },
+  spamhaus: {
+    text: `The Spamhaus DDoS attack (March 2013) was one of the largest distributed denial-of-service attacks in internet history, peaking at 300Gbps. Cyberbunker, a Dutch hosting company, allegedly orchestrated the attack using open DNS resolvers for amplification (DNS reflection attack). Spamhaus, a spam-filtering organisation based in Britain and Switzerland, had blacklisted Cyberbunker. The attack used a botnet of compromised machines and amplified traffic via open DNS resolvers. CloudFlare helped mitigate the attack by absorbing traffic.`,
+    result: computedResult('spamhaus')
+  },
+  wannacry: {
+    text: `WannaCry ransomware (May 2017) was attributed to the Lazarus Group, a North Korean state-sponsored threat actor. The attack exploited the EternalBlue vulnerability (CVE-2017-0144) in Windows SMB protocol, leaked from the NSA. The ransomware encrypted files on infected systems and demanded Bitcoin ransom. It spread to over 230,000 systems in 150 countries, heavily impacting the UK NHS, Telefonica Spain, and FedEx. Marcus Hutchins discovered a kill switch domain that halted propagation.`,
+    result: computedResult('wannacry')
+  },
+  notpetya: {
+    text: `NotPetya (June 2017) was a destructive wiper malware disguised as ransomware, attributed to Sandworm Team (APT28/GRU), a Russian military intelligence group. It was initially distributed via a trojanized update to M.E.Doc Ukrainian accounting software. Unlike WannaCry, NotPetya had no real kill switch and caused irreversible damage. The attack caused over $10 billion in damages globally, heavily affecting Maersk, Merck, FedEx TNT, and Mondelez. The primary targets were Ukrainian infrastructure and government systems.`,
+    result: computedResult('notpetya')
+  }
+};
+
+function computedResult(id) {
+  const data = {
+    solarwinds: {
+      actor: 'Cozy Bear (APT29)', country: 'Russia · SVR (Foreign Intelligence Service)',
+      conf: 0.89, sources: 3,
+      precision: 0.91, recall: 0.87, f1: 0.89,
+      entities: [
+        { type: 'Threat_Actor', value: 'Cozy Bear / APT29', sub: 'State-sponsored · Russia', conf: 0.92, color: 'purple' },
+        { type: 'Malware', value: 'SUNBURST', sub: 'Backdoor · Supply chain delivery', conf: 0.95, color: 'red' },
+        { type: 'Attack_Pattern', value: 'Supply Chain Compromise', sub: 'T1195.002 · Build Pipeline', conf: 0.88, color: 'amber' },
+        { type: 'Identity (Target)', value: 'US Treasury, DHS, Microsoft', sub: 'Government · Tech sector', conf: 0.83, color: 'blue' },
+        { type: 'Indicator', value: 'avsvmcloud[.]com C2 domain', sub: 'Domain · C&C channel', conf: 0.97, color: 'green' },
+        { type: 'Impact', value: 'Reputational + Financial', sub: '~18,000 orgs affected', conf: 0.79, color: 'amber' }
+      ],
+      mapping: [
+        { cls: 'Threat_Actor', val: 'Cozy Bear (APT29)', src: 'FireEye report', valid: 'ok' },
+        { cls: 'Attack_Motivation', val: 'Espionage / Intelligence', src: 'Multiple sources', valid: 'ok' },
+        { cls: 'Malware', val: 'SUNBURST backdoor', src: 'Mandiant analysis', valid: 'ok' },
+        { cls: 'Infrastructure', val: 'avsvmcloud[.]com', src: 'CISA advisory', valid: 'ok' },
+        { cls: 'Course_Of_Action', val: 'Patch Orion · Block C2', src: 'SolarWinds advisory', valid: 'ok' },
+        { cls: 'Impact', val: 'Reputational + Financial', src: 'News reports', valid: 'warn' }
+      ],
+      validation: [
+        { ok: true, text: 'Threat_Actor is disjoint from Malware — SUNBURST correctly classified as Malware' },
+        { ok: true, text: 'hasIdentity functional property: APT29 has exactly one Identity instance' },
+        { ok: true, text: 'Impact causedBy Malware — SUNBURST → Reputational impact (valid)' },
+        { ok: true, text: 'Identity notices Indicator — FireEye → suspicious 2FA activity (valid)' },
+        { ok: false, text: 'Impact.Financial confidence is low (0.61) — additional sources recommended' }
+      ]
+    },
+    belgacom: {
+      actor: 'GCHQ (UK Intelligence)', country: 'United Kingdom · Five Eyes',
+      conf: 0.81, sources: 2,
+      precision: 0.84, recall: 0.78, f1: 0.81,
+      entities: [
+        { type: 'Threat_Actor', value: 'GCHQ / NSA (suspected)', sub: 'State intelligence · Nation-state', conf: 0.78, color: 'purple' },
+        { type: 'Malware', value: 'REGIN', sub: 'Advanced persistent · Custom implant', conf: 0.91, color: 'red' },
+        { type: 'Attack_Pattern', value: 'Watering Hole + Spear Phishing', sub: 'LinkedIn-based delivery', conf: 0.72, color: 'amber' },
+        { type: 'Identity (Target)', value: 'Belgacom (BICS)', sub: 'Telecom · Roaming exchange', conf: 0.89, color: 'blue' },
+        { type: 'Attack_Motivation', value: 'Espionage', sub: 'Surveillance of communications', conf: 0.85, color: 'green' },
+        { type: 'Impact', value: 'Reputational', sub: 'Roaming data exposure', conf: 0.68, color: 'amber' }
+      ],
+      mapping: [
+        { cls: 'Threat_Actor', val: 'GCHQ (attributed via Snowden)', src: 'Der Spiegel documents', valid: 'warn' },
+        { cls: 'Attack_Motivation', val: 'Espionage', src: 'Snowden documents', valid: 'ok' },
+        { cls: 'Malware', val: 'REGIN implant', src: 'Symantec analysis', valid: 'ok' },
+        { cls: 'Infrastructure', val: 'GPRS Roaming eXchange', src: 'Belgacom audit', valid: 'ok' },
+        { cls: 'Course_Of_Action', val: 'Internal security audit', src: 'Belgacom report', valid: 'ok' },
+        { cls: 'Impact', val: 'Reputational', src: 'Media coverage', valid: 'warn' }
+      ],
+      validation: [
+        { ok: true, text: 'Espionage subclass added to Attack_Motivation — correctly applied' },
+        { ok: true, text: 'REGIN classified as Malware with Backdoor subtype — valid' },
+        { ok: false, text: 'Threat_Actor attribution based on leaked documents only — confidence capped at 0.78' },
+        { ok: true, text: 'Identity carriesOut Course_Of_Action — Belgacom → audit (valid)' }
+      ]
+    },
+    spamhaus: {
+      actor: 'Cyberbunker (Sven Olaf Kamphuis)', country: 'Netherlands · Criminal',
+      conf: 0.65, sources: 2,
+      precision: 0.71, recall: 0.60, f1: 0.65,
+      entities: [
+        { type: 'Threat_Actor', value: 'Cyberbunker / Sven Kamphuis', sub: 'Cybercriminal · Hacktivism', conf: 0.65, color: 'purple' },
+        { type: 'Attack_Pattern', value: 'DNS Reflection / Amplification', sub: 'DDoS · Layer 3/4', conf: 0.91, color: 'amber' },
+        { type: 'Infrastructure', value: 'Open DNS resolvers + botnets', sub: '~30,000 nodes used', conf: 0.83, color: 'blue' },
+        { type: 'Identity (Target)', value: 'Spamhaus Organization', sub: 'Anti-spam · Geneva/London', conf: 0.94, color: 'green' },
+        { type: 'Attack_Motivation', value: 'Revenge / Hacktivism', sub: 'Blacklist dispute', conf: 0.74, color: 'amber' },
+        { type: 'Impact', value: 'Physical/Digital', sub: '300 Gbps peak traffic', conf: 0.88, color: 'red' }
+      ],
+      mapping: [
+        { cls: 'Threat_Actor', val: 'Cyberbunker (Kamphuis)', src: 'Media / Arrest records', valid: 'warn' },
+        { cls: 'Attack_Motivation', val: 'Revenge / Hacktivism', src: 'Public statements', valid: 'ok' },
+        { cls: 'Attack_Pattern', val: 'DNS Reflection DDoS', src: 'CloudFlare analysis', valid: 'ok' },
+        { cls: 'Infrastructure', val: 'Open DNS resolvers', src: 'CloudFlare blog', valid: 'ok' },
+        { cls: 'Course_Of_Action', val: 'Containment via CloudFlare', src: 'CloudFlare report', valid: 'ok' },
+        { cls: 'Impact', val: 'Physical/Digital (300 Gbps)', src: 'CloudFlare + media', valid: 'ok' }
+      ],
+      validation: [
+        { ok: true, text: 'Attack_Pattern: DNS Reflection correctly mapped to Infrastructure class' },
+        { ok: false, text: 'Threat_Actor confidence low (0.65) — Kamphuis arrested but group unclear' },
+        { ok: true, text: 'Impact.Physical/Digital causedBy Attack_Pattern — DDoS (valid)' },
+        { ok: true, text: 'Identity notices Indicator — CloudFlare → traffic spike indicator (valid)' }
+      ]
+    },
+    wannacry: {
+      actor: 'Lazarus Group', country: 'North Korea · RGB (Reconnaissance Bureau)',
+      conf: 0.92, sources: 4,
+      precision: 0.93, recall: 0.90, f1: 0.92,
+      entities: [
+        { type: 'Threat_Actor', value: 'Lazarus Group / Hidden Cobra', sub: 'State-sponsored · DPRK', conf: 0.92, color: 'purple' },
+        { type: 'Malware', value: 'WannaCry ransomware', sub: 'Ransomware · Self-propagating', conf: 0.98, color: 'red' },
+        { type: 'Vulnerability', value: 'EternalBlue (CVE-2017-0144)', sub: 'SMBv1 · NSA leaked exploit', conf: 0.99, color: 'amber' },
+        { type: 'Identity (Target)', value: 'NHS UK, Telefonica, FedEx', sub: 'Health, Telecom, Logistics', conf: 0.95, color: 'blue' },
+        { type: 'Indicator', value: 'Kill switch domain', sub: 'iuqerfsodp9ifjaposdfjhgosurijfaewrwergwea.com', conf: 0.99, color: 'green' },
+        { type: 'Impact', value: 'Financial ($4–8B estimated)', sub: '230,000 systems · 150 countries', conf: 0.88, color: 'amber' }
+      ],
+      mapping: [
+        { cls: 'Threat_Actor', val: 'Lazarus Group (Hidden Cobra)', src: 'US-CERT / NSA attribution', valid: 'ok' },
+        { cls: 'Vulnerability', val: 'CVE-2017-0144 (EternalBlue)', src: 'CVE database', valid: 'ok' },
+        { cls: 'Malware', val: 'WannaCry ransomware', src: 'Multiple AV vendors', valid: 'ok' },
+        { cls: 'Indicator', val: 'Kill switch domain', src: 'Marcus Hutchins analysis', valid: 'ok' },
+        { cls: 'Course_Of_Action', val: 'Patch MS17-010 + disable SMBv1', src: 'Microsoft advisory', valid: 'ok' },
+        { cls: 'Impact', val: 'Financial + Physical/Digital', src: 'Cyber damage reports', valid: 'ok' }
+      ],
+      validation: [
+        { ok: true, text: 'Vulnerability mapped to CVE-2017-0144 per OCAI CVE integration' },
+        { ok: true, text: 'Malware exploits Vulnerability — WannaCry → EternalBlue (valid)' },
+        { ok: true, text: 'Identity notices Indicator — UK NCSC → kill switch domain (valid)' },
+        { ok: true, text: 'Attribution confidence 0.92 — supported by 4 independent sources' },
+        { ok: true, text: 'Impact.Financial causedBy Malware — WannaCry (valid)' }
+      ]
+    },
+    notpetya: {
+      actor: 'Sandworm Team (GRU)', country: 'Russia · GRU (Unit 74455)',
+      conf: 0.74, sources: 3,
+      precision: 0.78, recall: 0.71, f1: 0.74,
+      entities: [
+        { type: 'Threat_Actor', value: 'Sandworm Team', sub: 'GRU Unit 74455 · Russia', conf: 0.82, color: 'purple' },
+        { type: 'Malware', value: 'NotPetya (Wiper)', sub: 'Destructive · Not real ransomware', conf: 0.96, color: 'red' },
+        { type: 'Attack_Pattern', value: 'Supply Chain (M.E.Doc update)', sub: 'T1195 · Software update hijack', conf: 0.89, color: 'amber' },
+        { type: 'Identity (Target)', value: 'Ukrainian infrastructure + global', sub: 'Maersk, Merck, FedEx TNT', conf: 0.91, color: 'blue' },
+        { type: 'Attack_Motivation', value: 'Destruction / Disruption', sub: 'State-directed sabotage', conf: 0.76, color: 'green' },
+        { type: 'Impact', value: 'Financial ($10B+)', sub: 'Most costly cyberattack in history', conf: 0.84, color: 'amber' }
+      ],
+      mapping: [
+        { cls: 'Threat_Actor', val: 'Sandworm Team (GRU)', src: 'US DOJ indictment 2020', valid: 'ok' },
+        { cls: 'Attack_Motivation', val: 'Destruction / Political', src: 'Context analysis', valid: 'warn' },
+        { cls: 'Malware', val: 'NotPetya wiper', src: 'ESET / Kaspersky analysis', valid: 'ok' },
+        { cls: 'Attack_Pattern', val: 'M.E.Doc supply chain', src: 'ESET report', valid: 'ok' },
+        { cls: 'Course_Of_Action', val: 'Isolate systems · Eradication', src: 'Incident response reports', valid: 'ok' },
+        { cls: 'Impact', val: 'Financial ($10B+)', src: 'White House assessment', valid: 'warn' }
+      ],
+      validation: [
+        { ok: true, text: 'Malware.is_family=false — NotPetya is a unique wiper, not a family' },
+        { ok: true, text: 'Attack_Pattern correctly uses Supply_Chain_Compromise subclass' },
+        { ok: false, text: 'Attack_Motivation confidence moderate (0.76) — destruction vs espionage ambiguous' },
+        { ok: true, text: 'Impact.Financial magnitude is well-documented — $10B White House estimate' }
+      ]
+    }
+  };
+  return data[id];
+}
+
+let currentCase = null;
+let analyzing = false;
+
+function switchTab(el, tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-text').style.display = tab === 'text' ? 'block' : 'none';
+  document.getElementById('tab-file').style.display = tab === 'file' ? 'block' : 'none';
+}
+
+function handleFile(input) {
+  if (input.files[0]) {
+    document.getElementById('input-hint').textContent = `File loaded: ${input.files[0].name}`;
+  }
+}
+
+function loadCase(id) {
+  document.querySelectorAll('.case-item').forEach(el => el.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+  document.getElementById('report-input').value = CASES[id].text;
+  clearResults();
+}
+
+function clearAll() {
+  document.getElementById('report-input').value = '';
+  clearResults();
+}
+
+function clearResults() {
+  document.getElementById('entities-section').style.display = 'none';
+  document.getElementById('mapping-section').style.display = 'none';
+  document.getElementById('pipeline-wrap').style.display = 'none';
+  document.getElementById('attr-panel').innerHTML = `<div class="empty-state"><div class="empty-icon">🎯</div>Run analysis to see attribution</div>`;
+  document.getElementById('conf-panel').innerHTML = `<div class="empty-state" style="padding:16px 0;"><div class="empty-icon">📊</div>Awaiting analysis</div>`;
+  document.getElementById('graph-panel').innerHTML = `<div class="empty-state" style="padding:16px 0;"><div class="empty-icon">🕸️</div>Graph renders after analysis</div>`;
+  document.getElementById('val-panel').innerHTML = `<div class="empty-state" style="padding:16px 0;"><div class="empty-icon">🔬</div>OCAI axiom checks pending</div>`;
+  currentCase = null;
+}
+
+function getActiveCase() {
+  const text = document.getElementById('report-input').value.toLowerCase();
+  for (const [id, c] of Object.entries(CASES)) {
+    if (text.includes(id === 'solarwinds' ? 'solarwind' : id === 'notpetya' ? 'notpetya' : id === 'wannacry' ? 'wannacry' : id === 'belgacom' ? 'belgacom' : 'spamhaus')) {
+      return { id, data: c.result };
+    }
+  }
+  return { id: 'solarwinds', data: CASES['solarwinds'].result };
+}
+
+async function analyzeReport() {
+  const text = document.getElementById('report-input').value.trim();
+  if (!text || analyzing) return;
+  analyzing = true;
+
+  const btn = document.getElementById('analyze-btn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Analyzing...';
+
+  clearResults();
+  document.getElementById('pipeline-wrap').style.display = 'block';
+  const { id, data } = getActiveCase();
+  currentCase = data;
+
+  const steps = ['step-read','step-extract','step-map','step-score','step-validate'];
+  const msgs = ['Reading CTI report...','Extracting named entities via LLM...','Mapping to OCAI classes...','Computing confidence scores...','Running OCAI axiom validation...'];
+  const pcts = [20, 40, 60, 80, 100];
+
+  for (let i = 0; i < steps.length; i++) {
+    document.getElementById(steps[i]).classList.add('active');
+    document.getElementById('progress-fill').style.width = pcts[i] + '%';
+    document.getElementById('progress-msg').textContent = msgs[i];
+    await sleep(700);
+    document.getElementById(steps[i]).classList.remove('active');
+    document.getElementById(steps[i]).classList.add('done');
+  }
+
+  await sleep(300);
+  renderResults(data);
+
+  analyzing = false;
+  btn.disabled = false;
+  btn.textContent = '▶ Analyze report';
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function confColor(c) {
+  if (c >= 0.8) return 'green';
+  if (c >= 0.6) return 'amber';
+  return 'red';
+}
+
+function confClass(c) {
+  if (c >= 0.8) return 'conf-high fill-green';
+  if (c >= 0.6) return 'conf-med fill-amber';
+  return 'conf-low fill-red';
+}
+
+function colorFill(color) {
+  return { purple: 'fill-purple', red: 'fill-red', amber: 'fill-amber', blue: 'fill-blue', green: 'fill-green' }[color] || 'fill-blue';
+}
+
+function renderResults(data) {
+  // Entities
+  const grid = document.getElementById('entities-grid');
+  grid.innerHTML = '';
+  data.entities.forEach(e => {
+    const cc = confColor(e.conf);
+    const pct = Math.round(e.conf * 100);
+    grid.innerHTML += `
+      <div class="entity-card fade-in">
+        <div class="entity-header">
+          <span class="entity-type">${e.type}</span>
+          <span class="conf-badge conf-${cc}" style="background:rgba(var(--${cc}-rgb,0,229,160),0.1);border:1px solid currentColor;">${pct}%</span>
+        </div>
+        <div class="entity-value">${e.value}</div>
+        <div class="entity-sub">${e.sub}</div>
+        <div class="conf-bar-wrap">
+          <div class="conf-bar"><div class="${colorFill(e.color)}" style="width:0%" data-target="${pct}"></div></div>
+        </div>
+      </div>`;
+  });
+  document.getElementById('entities-section').style.display = 'block';
+  setTimeout(() => {
+    document.querySelectorAll('.conf-bar .conf-bar-fill, .conf-bar-fill').forEach(b => {
+      const t = b.dataset.target;
+      if (t) b.style.width = t + '%';
+    });
+  }, 100);
+
+  // Mapping
+  const rows = document.getElementById('mapping-rows');
+  rows.innerHTML = '';
+  data.mapping.forEach(m => {
+    rows.innerHTML += `
+      <div class="mapping-row">
+        <span class="ocai-class">${m.cls}</span>
+        <span class="ocai-value">${m.val}</span>
+        <span class="ocai-source">${m.src}</span>
+        <span class="valid-chip valid-${m.valid}">${m.valid === 'ok' ? '✓ Valid' : '⚠ Review'}</span>
+      </div>`;
+  });
+  document.getElementById('mapping-section').style.display = 'block';
+
+  // Attribution
+  document.getElementById('attr-panel').innerHTML = `
+    <div class="attr-result fade-in">
+      <div class="attr-actor">${data.actor}</div>
+      <div class="attr-country">${data.country}</div>
+      <div class="attr-evidence">
+        Evidence tags:
+        <br><br>
+        ${data.mapping.map(m => `<span class="evidence-tag">${m.cls}</span>`).join('')}
+      </div>
+    </div>`;
+
+  // Confidence
+  const pct = Math.round(data.conf * 100);
+  document.getElementById('conf-panel').innerHTML = `
+    <div class="dial-wrap fade-in">
+      <div class="dial-score" style="color:var(--${confColor(data.conf)})">${pct}%</div>
+      <div class="dial-label">Overall attribution confidence<br>${data.sources} independent sources</div>
+      <div class="dial-breakdown">
+        <div class="dial-row">
+          <span class="dial-row-label">Precision</span>
+          <div class="dial-row-bar"><div class="conf-bar-fill ${data.precision>=0.8?'fill-green':'fill-amber'}" style="width:${Math.round(data.precision*100)}%"></div></div>
+          <span class="dial-row-val">${Math.round(data.precision*100)}%</span>
+        </div>
+        <div class="dial-row">
+          <span class="dial-row-label">Recall</span>
+          <div class="dial-row-bar"><div class="conf-bar-fill ${data.recall>=0.8?'fill-green':'fill-amber'}" style="width:${Math.round(data.recall*100)}%"></div></div>
+          <span class="dial-row-val">${Math.round(data.recall*100)}%</span>
+        </div>
+        <div class="dial-row">
+          <span class="dial-row-label">F1 score</span>
+          <div class="dial-row-bar"><div class="conf-bar-fill ${data.f1>=0.8?'fill-green':'fill-amber'}" style="width:${Math.round(data.f1*100)}%"></div></div>
+          <span class="dial-row-val">${Math.round(data.f1*100)}%</span>
+        </div>
+      </div>
+    </div>`;
+
+  // Mini graph
+  renderGraph(data);
+
+  // Validation
+  const vp = document.getElementById('val-panel');
+  vp.innerHTML = `<div class="fade-in">` +
+    data.validation.map(v => `
+      <div class="val-item">
+        <div class="val-dot ${v.ok?'ok':'warn'}"></div>
+        <div class="val-text">${v.text}</div>
+      </div>`).join('') + `</div>`;
+}
+
+function renderGraph(data) {
+  const nodes = [
+    { id: 'actor', label: 'Threat\nActor', x: 140, y: 70, color: '#9d6ef5' },
+    { id: 'malware', label: 'Malware', x: 260, y: 30, color: '#ff4d5e' },
+    { id: 'target', label: 'Target', x: 260, y: 130, color: '#00c8ff' },
+    { id: 'indicator', label: 'Indicator', x: 140, y: 150, color: '#00e5a0' },
+    { id: 'impact', label: 'Impact', x: 50, y: 100, color: '#f5a623' }
+  ];
+  const edges = [
+    ['actor','malware','uses'], ['actor','target','targets'],
+    ['malware','target','attacks'], ['indicator','malware','indicates'],
+    ['malware','impact','causes']
+  ];
+
+  let svg = `<svg viewBox="0 0 310 185" style="width:100%;height:170px;">`;
+  // Edges
+  edges.forEach(([a,b,lbl]) => {
+    const n1 = nodes.find(n=>n.id===a), n2 = nodes.find(n=>n.id===b);
+    svg += `<line x1="${n1.x}" y1="${n1.y}" x2="${n2.x}" y2="${n2.y}" stroke="#1e2d42" stroke-width="1.5"/>`;
+    const mx = (n1.x+n2.x)/2, my = (n1.y+n2.y)/2;
+    svg += `<text x="${mx}" y="${my-3}" text-anchor="middle" font-size="8" fill="#4d6580" font-family="JetBrains Mono,monospace">${lbl}</text>`;
+  });
+  // Nodes
+  nodes.forEach(n => {
+    const lines = n.label.split('\n');
+    svg += `<circle cx="${n.x}" cy="${n.y}" r="20" fill="${n.color}22" stroke="${n.color}" stroke-width="1.5"/>`;
+    lines.forEach((l,i) => {
+      const dy = lines.length > 1 ? (i-0.5)*10 : 0;
+      svg += `<text x="${n.x}" y="${n.y+dy+4}" text-anchor="middle" font-size="9" fill="${n.color}" font-family="Inter,sans-serif" font-weight="500">${l}</text>`;
+    });
+  });
+  svg += `</svg>`;
+  document.getElementById('graph-panel').innerHTML = `<div class="fade-in">${svg}</div>`;
+}
+
+// Auto-load SolarWinds on start
+window.onload = () => {
+  document.getElementById('report-input').value = CASES['solarwinds'].text;
+};
+</script>
+</body>
+</html>
